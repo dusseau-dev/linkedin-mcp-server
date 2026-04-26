@@ -85,3 +85,32 @@ async def get_ready_extractor(
                 tool_name,
             )
         raise_tool_error(e, tool_name)  # NoReturn
+
+
+async def get_ready_browser(
+    ctx: Context | None,
+    *,
+    tool_name: str,
+):
+    """Run bootstrap gating, then return an authenticated BrowserManager.
+
+    Parallel to ``get_ready_extractor`` for tools that need direct access
+    to the browser context (e.g. for Voyager API calls) without going
+    through the DOM extractor.
+    """
+    try:
+        await ensure_tool_ready_or_raise(tool_name, ctx)
+        browser = await get_or_create_browser()
+        await ensure_authenticated()
+        return browser
+    except AuthenticationError as e:
+        await handle_auth_error(e, ctx)  # always raises
+    except Exception as e:
+        if isinstance(e, NetworkError) and _is_linux_browser_dependency_error(e):
+            raise_tool_error(
+                LinuxBrowserDependencyError(
+                    "Chromium could not start because required system libraries are missing on this Linux host. Install the needed browser dependencies or use the Docker setup instead."
+                ),
+                tool_name,
+            )
+        raise_tool_error(e, tool_name)  # NoReturn
